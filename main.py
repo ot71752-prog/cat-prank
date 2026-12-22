@@ -292,3 +292,116 @@ class LockerWidget(FloatLayout):
         self.glitch_lines = []
         w, h = self.width, self.height
         for _ in range(12):
+            y = random.uniform(0, h)
+            lh = random.uniform(2, 8)
+            col = random.choice([(1,0,0.2,1), (0,1,1,1), (1,0,1,1), (0,1,0.4,1)])
+            self.glitch_lines.append((y, lh, col))
+        Clock.schedule_once(self.glitch_off, GLITCH_DURATION)
+
+    def glitch_off(self, dt):
+        self.glitch_active = False
+        self.glitch_lines = []
+
+    def _draw_qr(self, canvas, x, y, size):
+        with canvas:
+            Color(1, 1, 1, 1)
+            Rectangle(pos=(x, y), size=(size, size))
+            Color(1, 0, 0, 1)
+            Line(rectangle=(x, y, size, size), width=2)
+            n = 13
+            cell = (size - 12) / n
+            ox = x + 6
+            oy = y + 6
+            rng = random.Random(42)
+            for i in range(n):
+                for j in range(n):
+                    in_marker = (i < 4 and j < 4) or (i < 4 and j >= n - 4) or (i >= n - 4 and j < 4)
+                    if in_marker:
+                        if i in (0,3) or j in (0,3):
+                            fill = True
+                        elif 1 <= i <= 2 and 1 <= j <= 2:
+                            fill = True
+                        else:
+                            fill = False
+                    else:
+                        fill = rng.random() < 0.45
+                    if fill:
+                        Color(0, 0, 0, 1)
+                        Rectangle(pos=(ox + i*cell, oy + j*cell), size=(cell, cell))
+
+    def update_game(self, dt):
+        now = time.time()
+        w, h = self.width, self.height
+        if w < 10 or h < 10:
+            return
+
+        for cat in self.cats:
+            cat.update(dt, w, h)
+
+        if now - self.last_snow >= SNOW_INTERVAL:
+            self.snowflakes.append(Snowflake(self, random.uniform(SNOW_SIZE, max(SNOW_SIZE+1, w - SNOW_SIZE)), SNOW_SIZE))
+            self.last_snow = now
+
+        for snow in self.snowflakes[:]:
+            snow.update(dt)
+            for cat in self.cats:
+                if not cat.is_catching(now) and rects_overlap(cat.hitbox(), snow.hitbox()):
+                    cat.catch_until = now + CATCH_DURATION
+                    cat.red = True
+                    self.snowflakes.remove(snow)
+                    break
+            else:
+                if snow.offscreen(h):
+                    self.snowflakes.remove(snow)
+
+        for cat in self.cats:
+            if cat.red and not cat.is_catching(now):
+                cat.red = False
+
+        # Очищаем canvas и canvas.after, рисуем заново
+        self.canvas.clear()
+        self.canvas.after.clear()
+
+        with self.canvas:
+            # рамка
+            Color(1, 0, 0, 1)
+            Line(rectangle=(5, 5, w - 10, h - 10), width=3)
+
+            # прогресс-бар
+            pb_x = w * 0.05
+            pb_y = h * 0.55
+            pb_w = w * 0.60
+            pb_h = h * 0.03
+            Color(0, 0.25, 0, 1)
+            Rectangle(pos=(pb_x, pb_y), size=(pb_w, pb_h))
+            Color(0, 1, 0.4, 1)
+            Rectangle(pos=(pb_x, pb_y), size=(pb_w * self.percent / 100.0, pb_h))
+            Color(1, 0, 0, 1)
+            Line(rectangle=(pb_x, pb_y, pb_w, pb_h), width=1.5)
+
+            # QR код
+            qr_size = min(w * 0.22, h * 0.22)
+            self._draw_qr(self.canvas, w * 0.74, h * 0.20, qr_size)
+
+        # коты, снежинки и глитч поверх всего
+        for cat in self.cats:
+            cat.draw()
+        for snow in self.snowflakes:
+            snow.draw()
+
+        with self.canvas.after:
+            if self.glitch_active:
+                for y, lh, col in self.glitch_lines:
+                    Color(*col)
+                    Rectangle(pos=(0, y), size=(w, lh))
+
+
+class FunLockerApp(App):
+    def build(self):
+        Window.clearcolor = (0.04, 0, 0, 1)
+        Window.fullscreen = 'auto'
+        return LockerWidget()
+
+
+if __name__ == "__main__":
+    FunLockerApp().run()
