@@ -8,6 +8,7 @@ version = 0.1
 requirements = python3,kivy
 android.build_tools_version = 34.0.0
 android.accept_sdk_license = True
+android.skip_update = True
 
 [buildozer]
 log_level = 2
